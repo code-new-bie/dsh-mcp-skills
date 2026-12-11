@@ -1,4 +1,4 @@
-# DSH MCP 与 Skills 管理插件 · PRD v0.1
+# DSH MCP 与 Skills 管理插件 · PRD v0.2
 
 状态：评审稿  
 首个验收环境：Windows DSH Desktop 0.2.2-rc.5
@@ -27,6 +27,21 @@ DSH 已能运行 MCP、发现 Skills，但在目标版本里，两类资源缺�
 1. **MCP 列表：**顶部显示当前 Profile，列表区分启用状态与连接结果；插件注册项标为只读。
 2. **Skills 列表：**顶部显示当前工作区，按来源筛选；本地技能可打开文件，内置技能只查看。
 3. **MCP 编辑：**在当前标签内进入详情，使用面包屑返回。切换传输方式会显示相应字段；测试与保存是两个动作，有未保存修改时禁用测试。
+
+## 2.1 懒加载（首版主要目标）
+
+这里的懒加载指**模型请求只携带当前需要的内容**。页面或文件在何时渲染、服务进程是否预连接，是独立问题；不以这些行为作为懒加载通过的证据。
+
+| 对象 | 默认状态 | 按需加载 | 使用边界 |
+| --- | --- | --- | --- |
+| Skills | 保留 DSH 原生行为：自动可调用的技能只向模型提供名称和简介，不提供正文；低频技能可设为「仅手动」，从模型自动发现目录移除，但仍可由用户手动选用。 | 用户选择技能，或模型调用自动可见技能时，由宿主加载该技能。 | 不重写技能发现、优先级或正文加载机制。写入仅限宿主允许的本地技能，插件和内置技能保持只读。 |
+| MCP | 区分 Profile 中的连接配置与当前会话看到的工具。标为「按需」的服务，其工具名称、描述和参数结构默认不进入这条会话的模型请求。 | 首版从用户显式选择开始：在本会话加载指定服务的工具，其他服务仍不注入。 | 复用宿主管理器及工具权限，不通过启停全局服务来假装会话隔离。已执行工具的历史结果不会因卸载而消失。 |
+
+MCP 要先验证 rc.5 是否存在可用的会话级工具暴露接口。若做不到，就把按需功能标为该版本不支持，不以全局开关代替，也不为了通过验收而改写宿主。模型主动搜索工具、单工具级加载，以及低频 MCP 进程延迟启动均不纳入首版承诺。
+
+**新增验收 A6：**在同一模型和测试工作区用两个新会话对照实际发出的请求。加载前没有按需服务的定义；只在会话 A 显式加载后，A 的下一次请求有该服务的工具，B 仍无；仅手动技能不出现在自动目录，未触发时没有技能正文，用户选中后能加载。验证时记录定义 Token 的绝对变化，不以累计用量下降或固定节省比例作为验收。
+
+参考：[DSH rc.5 技能目录与调用策略](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/skills.md) · [DSH rc.5 MCP 工具注入](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-client/README.md)。
 
 ## 3. MCP 标签（首版必需）
 
@@ -65,8 +80,8 @@ DSH 已能运行 MCP、发现 Skills，但在目标版本里，两类资源缺�
 
 ## 7. 实施顺序与待确认项
 
-1. 验证 rc.5 的第三方页面挂载、MCP 配置权限及工作区技能读取和打开能力；先做可点击的双标签骨架。
+1. 验证 rc.5 的第三方页面挂载、MCP 会话级工具暴露和配置权限，以及工作区技能读取和打开能力；先做可点击的双标签骨架。
 2. 完成 MCP 管理闭环，再接入 Skills 列表、打开及新建。接口未验证的写能力保持只读，不绕过宿主。
-3. 交付 Windows 候选包，跑完 A1–A5 后再定首发兼容范围；不把 CI 构建通过当作桌面验收。
+3. 交付 Windows 候选包，跑完 A1–A6 后再定首发兼容范围；不把 CI 构建通过当作桌面验收。
 
 参考：[DSH rc.5 插件页面扩展](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/client/ui-plugin-manager/README.md#configuration-slots) · [MCP 管理器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-manager/README.md) · [Skills 发现规则](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/skills.md) · [新版连接器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/packages/experimental/client-ui-connectors/README.zh.md)
