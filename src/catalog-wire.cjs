@@ -1,25 +1,28 @@
-// Identical descriptor for the Host Registry and the browser Remote.
-const catalogNamespace = 'dshMcpSkillsCatalog'
-const catalogPackage = 'dsh-mcp-skills'
-const textCodec = (name, valid) => ({
-  mode: 'strict',
-  typeSymbol: `${catalogPackage}#${name}`,
-  create: () => ({ parse(value) {
-    if (!valid(value)) throw new TypeError(`Invalid ${name}`)
-    return value
-  } }),
+// The Host Registry and browser Remote share these descriptors.
+const catalogNamespace='dshMcpSkillsCatalog'
+const packageName='dsh-mcp-skills'
+const isText=value=>typeof value==='string'
+const bool=value=>typeof value==='boolean'
+const codec=(name,valid)=>({
+  mode:'strict',typeSymbol:`${packageName}#${name}`,
+  create:()=>({parse(value){if(!valid(value))throw new TypeError(`Invalid ${name}`);return value}}),
 })
-const catalogText = value => typeof value === 'string'
-const catalogRow = row => row && catalogText(row.name) && catalogText(row.description)
-  && catalogText(row.source) && typeof row.modelInvocable === 'boolean'
-  && (row.path === undefined || catalogText(row.path))
-const catalogDescriptor = {
-  id: `${catalogPackage}#${catalogNamespace}/list`,
-  namespace: catalogNamespace, service: catalogNamespace, method: 'list',
-  invocation: { kind: 'direct' }, cancellation: { parameter: 'signal' },
-  parameters: [{name:'sessionId', wire:'sessionId', source:'json',
-    codec:textCodec('SessionId', value => catalogText(value) && value.length > 0 && value.length <= 512)}],
-  result: textCodec('SkillCatalog', value => value && Array.isArray(value.skills) && value.skills.every(catalogRow)),
-}
-const catalogRemote = { package: catalogPackage, descriptors: [catalogDescriptor] }
-module.exports = { catalogNamespace, catalogRemote, catalogDescriptor }
+const param=(name,parser)=>({name,wire:name,source:'json',codec:parser})
+const session=param('sessionId',codec('SessionId',v=>isText(v)&&v.length>0&&v.length<=512))
+const method=(name,parameters,result)=>({
+  id:`${packageName}#${catalogNamespace}/${name}`,
+  service:catalogNamespace,namespace:catalogNamespace,method:name,parameters,result,
+  invocation:{kind:'direct'},cancellation:{parameter:'signal'},
+})
+const optionalString=v=>v===undefined||isText(v)
+const item=s=>s&&isText(s.name)&&isText(s.description)&&isText(s.source)
+  && bool(s.modelInvocable)&&bool(s.userInvocable)&&optionalString(s.path)&&optionalString(s.version)
+const list=method('list',[session],codec('Catalog',v=>v&&isText(v.cwd)&&Array.isArray(v.skills)&&v.skills.every(item)))
+const toggle=method('toggle',[
+  session,
+  param('skillName',codec('SkillName',v=>isText(v)&&/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(v)&&v.length<=256)),
+  param('version',codec('FileVersion',v=>isText(v)&&/^[a-f0-9]{64}$/.test(v))),
+  param('enabled',codec('Enabled',bool)),
+],codec('ToggleOutcome',v=>v&&['saved','stale','readonly','unsupported'].includes(v.status)))
+const catalogRemote={package:packageName,descriptors:[list,toggle]}
+module.exports={catalogNamespace,catalogRemote}

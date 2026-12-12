@@ -2,12 +2,14 @@
 export const isServerName = name => typeof name === 'string' && /^[A-Za-z0-9_-]{1,32}$/.test(name)
 const prefix = name => `mcp__${name}__`
 
-export function exposedNames(names, configured, loaded) {
-  const dormant = configured.filter(name => !loaded.has(name)).map(prefix)
-  return [...new Set(names)].filter(name => !dormant.some(p => name.startsWith(p))).sort()
+export function exposedNames(names, configured, loaded, registered=configured) {
+  const dormant = new Set(configured.filter(name=>!loaded.has(name)))
+  const servers = [...new Set([...registered,...configured])].sort((a,b)=>b.length-a.length)
+  const namespaces = servers.map(server=>[prefix(server),server])
+  return [...new Set(names)].filter(name=>!dormant.has(namespaces.find(([p])=>name.startsWith(p))?.[1])).sort()
 }
 
-export function createPolicy(globalNames, configured) {
+export function createPolicy(globalNames, configured, registered=configured) {
   const records = new Map()
   let reconciling = false
 
@@ -18,8 +20,8 @@ export function createPolicy(globalNames, configured) {
       const names = globalNames()
       const configuredNames = configured()
       for (const [agent, record] of records) {
-        for (const name of record.loaded) if (!configuredNames.includes(name)) record.loaded.delete(name)
-        const allowed = configuredNames.length ? exposedNames(names, configuredNames, record.loaded) : null
+        for (const set of [record.loaded,record.blocked]) for (const name of set) if (!configuredNames.includes(name)) set.delete(name)
+        const allowed = configuredNames.length ? exposedNames(names, configuredNames, record.loaded, registered()) : null
         const key = JSON.stringify(allowed)
         if (key === record.key) continue
         // Install the new intersecting mask before retiring the old one.
@@ -44,18 +46,22 @@ export function createPolicy(globalNames, configured) {
     refresh,
     add(agent) {
       if (records.has(agent)) return
-      records.set(agent, { loaded: new Set() })
+      records.set(agent, { loaded: new Set(), blocked: new Set() })
       try { refresh() } catch (error) { remove(agent); throw error }
     },
     remove,
     loaded: agent => records.get(agent)?.loaded,
+    blocked: (agent,name) => records.get(agent)?.blocked.has(name) ?? false,
     set(agent, name, enabled) {
-      const loaded = records.get(agent)?.loaded
-      if (!loaded || !configured().includes(name)) return false
+      const record=records.get(agent)
+      if (!record || !configured().includes(name)) return false
+      const {loaded,blocked}=record
       const previous = loaded.has(name)
-      if (enabled) loaded.add(name); else loaded.delete(name)
+      const previouslyBlocked=blocked.has(name)
+      if (enabled){loaded.add(name);blocked.delete(name)} else {loaded.delete(name);blocked.add(name)}
       try { refresh() } catch (error) {
         if (previous) loaded.add(name); else loaded.delete(name)
+        if (previouslyBlocked) blocked.add(name); else blocked.delete(name)
         throw error
       }
       return true

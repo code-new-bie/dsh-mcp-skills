@@ -3,3 +3,4 @@
       name: dsh-mcp-skills
       config:
         onDemand: []
+        autoOnDemand: []

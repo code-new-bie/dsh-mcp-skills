@@ -1,22 +1,27 @@
 import z from '@deepseek-ai/schemastery'
 import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
 import { createPolicy, isServerName } from './policy.js'
+import { installAutoMcp } from './auto-mcp.js'
 import { installSkillSources } from './catalog.js'
 
 export const name = 'dsh-mcp-skills'
 export const inject = ['tools', 'commands', 'agents']
 export const Config = z.object({
   onDemand: z.array(z.string()).default([]).volatile(),
+  autoOnDemand: z.array(z.string()).default([]).volatile(),
 })
 
 export function apply(ctx, config) {
   installSkillSources(ctx)
-  const configured = () => [...new Set(config.onDemand.get().filter(isServerName))]
-  const policy = createPolicy(() => ctx.tools.definitions().map(tool => tool.name), configured)
+  const automatic = () => (config.autoOnDemand?.get() ?? []).filter(isServerName)
+  const configured = () => [...new Set([...config.onDemand.get(), ...automatic()].filter(isServerName))]
+  const policy = createPolicy(() => ctx.tools.definitions().map(tool => tool.name), configured, () => ctx.get('mcpManager')?.list().map(s=>s.name) ?? configured())
+  installAutoMcp(ctx, policy, automatic)
   ctx.effect(() => () => policy.dispose())
   ctx.on('agent/created', ({ agent }) => { policy.add(agent) })
   ctx.on('agent/disposed', ({ agent }) => { policy.remove(agent) })
   ctx.on('tools/change', () => policy.refresh())
+  ctx.on('mcp-manager/status', () => policy.refresh())
   ctx.on('loader/volatile-update', () => policy.refresh())
   // On hot install an existing Agent may already have admitted a request. Do
   // not claim status for it; require a newly created/resumed Agent instead.

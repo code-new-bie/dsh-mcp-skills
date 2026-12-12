@@ -14,10 +14,24 @@ import * as Plugin from '../src/index.js'
 
 const ctx=new Context()
 const requests=[]
+let nextDiscovery
+let managerRows=[]
+let callNumber=0
 class Fixture extends LlmAdapter {
   async resolveModel(provider,id) { return { provider,id,name:id } }
   async *stream(options) {
     requests.push((options.tools || []).map(t=>t.name).sort())
+    if (nextDiscovery!==undefined) {
+      const id='fixture-auto-'+ ++callNumber
+      const name='mcp_discover'
+      const args=JSON.stringify(nextDiscovery)
+      nextDiscovery=undefined
+      yield {type:'block-start',index:0,blockType:'tool-call'}
+      yield {type:'tool-call-delta',index:0,id,name,argumentsDelta:args}
+      yield {type:'block-end',index:0,block:{type:'tool-call',id,name,arguments:args}}
+      yield {type:'finish',reason:{kind:'tool-calls'}}
+      return
+    }
     const block={type:'text',text:'ok'}
     yield {type:'block-start',index:0,blockType:'text'}
     yield {type:'text-delta',index:0,text:'ok'}
@@ -28,7 +42,8 @@ class Fixture extends LlmAdapter {
 try {
   for(const plugin of [Llm,Sessions,Projection,Prompt,Tools,Native,Agents,Typert,Commands]) await ctx.plugin(plugin,{})
   await ctx.plugin(Loop,{agents:[]})
-  await ctx.plugin(Plugin,{onDemand:['demo']})
+  await ctx.plugin({apply:scope=>{scope.provide('mcpManager',{list:()=>managerRows})}})
+  await ctx.plugin(Plugin,{onDemand:['demo'],autoOnDemand:['auto-doc','auto-offline']})
   ctx.llm.registerAdapter(['fixture'],new Fixture())
   const t=name=>({name,description:name,parameters:{type:'object',properties:{}},output:{schema:{type:'string'},render:(_,text)=>[{type:'text',text}]},execute:async()=>name})
   ctx.tools.register(t('ordinary'))
@@ -55,4 +70,32 @@ try {
   await cmd(a,'/mcp-unload demo')
   await send(a,['ordinary'])
   console.log('PASS: actual rc.5 AgentLoop requests and command lifecycle (7 fixture requests)')
+  managerRows=[
+    {name:'demo',configured:true,status:{state:'connected'}},
+    {name:'auto-doc',configured:true,status:{state:'connected'}},
+    {name:'auto-offline',configured:true,status:{state:'reconnecting'}},
+  ]
+  ctx.tools.register(t('mcp__auto-doc__find'))
+  ctx.tools.register(t('mcp__auto-offline__find'))
+  const start=['mcp_discover','ordinary']
+  await send(a,start)
+  await send(b,start)
+  const initial=requests.length
+  const round=async(args)=>{
+    nextDiscovery=args
+    a.followup(createUserMessage({content:[{type:'text',text:'auto test'}],source:{kind:'user'}}))
+    await a.whenIdle()
+  }
+  await round({})
+  await round({server:'demo'})
+  await round({server:'auto-offline'})
+  assert.deepEqual(requests.slice(initial),Array.from({length:6},()=>start))
+  await round({server:'auto-doc'})
+  assert.deepEqual(requests.slice(-2),[start,['mcp__auto-doc__find','ordinary']])
+  await send(b,start)
+  await cmd(a,'/mcp-unload auto-doc')
+  await send(a,['ordinary'])
+  await send(b,start)
+  console.log('PASS: model tool discovery, deny manual/offline, load only into A next request, explicit unload stays unloaded')
+
 }finally{await ctx.fiber.dispose()}
