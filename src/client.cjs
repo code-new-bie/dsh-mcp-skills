@@ -2,6 +2,7 @@ const React = require('react')
 const { Button, Input, SegmentedTabs, Switch, Tag } = require('@deepseek-ai/dsh-client-ui-primitives')
 const { catalogNamespace, catalogRemote } = catalogWire
 const { importMcpJson, validMcpUrl } = mcpFormCode
+const { loadSkillsOverview, skillGroups } = skillOverviewCode
 const h = React.createElement
 const { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } = React
 const EMPTY = Object.freeze({ status: 'unavailable', writable: false })
@@ -20,14 +21,6 @@ const muted = { margin:0, fontSize:13, lineHeight:'20px', color:'var(--dsw-alias
 const field = { font:'inherit', color:'var(--dsw-alias-label-primary)', background:'var(--dsw-alias-settings-card-fill)', border:'1px solid var(--dsw-alias-settings-card-stroke)', borderRadius:8, minHeight:34, padding:'4px 8px', maxWidth:'100%' }
 const empty = message => h('p',{role:'status',style:muted},message)
 const unwrap = result => { if(!result?.ok) throw new Error('DSH Remote request failed'); return result.value }
-const currentSession = list => Object.values(list.byId).find(s=>!s.origin && (s.retainedBy.mainView ?? 0)>0)?.id
-
-const sourceGroups = [
-  ['全局 / 内置', ['bundled']], ['用户', ['user-dsh','user-agents']],
-  ['项目', ['project-dsh','project-agents']], ['自定义目录', ['custom']],
-  ['运行时', ['runtime']], ['来源未标明', []],
-]
-const sourceLabel = source => (sourceGroups.find(([,keys])=>keys.includes(source)) || sourceGroups.at(-1))[0]
 const group = (title, children) => h('label',{style:{display:'grid',gap:4}},title,children)
 const button = (text, onClick, disabled=false, variant='outline') => h(Button,{onClick,disabled,variant,size:'sm'},text)
 const formSnapshot = form => useSyncExternalStore(form?.subscribe.bind(form) || noop, form?.getSnapshot.bind(form) || (()=>EMPTY))
@@ -39,23 +32,18 @@ function Page({ctx, readSources, toggleSkill}) {
   const [search,setSearch]=useState({mcp:'',skills:''})
   const [servers,setServers]=useState(null)
   const [catalog,setCatalog]=useState(null)
-  const sessionsStore=ctx.sessions.list
-  const sessionState=useSyncExternalStore(sessionsStore.subscribe,sessionsStore.getSnapshot)
   const workspaceStore=ctx.workspaces.list
   const workspaceSource=useMemo(()=>({subscribe:workspaceStore.subscribe.bind(workspaceStore),getSnapshot:workspaceStore.getSnapshot.bind(workspaceStore)}),[workspaceStore])
   const workspaceState=useSyncExternalStore(workspaceSource.subscribe,workspaceSource.getSnapshot)
-  const [selection,setSelection]=useState(null)
-  const activeWorkspace=workspaceState.items.find(w=>w.sessionIds.includes(currentSession(sessionState)))
-  const selected=workspaceState.items.find(w=>w.workspaceId===(selection ?? activeWorkspace?.workspaceId))
-  const workspaceId=selected?.workspaceId??''
-  const workspace=selected?.path??''
+  const workspaces=workspaceState.items
+  const [category,setCategory]=useState(null)
   const [mcpDetail,setMcpDetail]=useState(null)
   const [skillDetail,setSkillDetail]=useState(null)
   const [edit,setEdit]=useState(null)
   const [originalEdit,setOriginalEdit]=useState(null)
   const [paste,setPaste]=useState(null)
   const headingRef=useRef(null)
-  const focusedView=tab==='mcp'?(edit?'editor':mcpDetail??'list'):skillDetail?.workspaceId===workspaceId?skillDetail.name:'list'
+  const focusedView=tab==='mcp'?(edit?'editor':mcpDetail??'list'):skillDetail?.key??'list'
   const viewRef=useRef(null)
   useEffect(()=>{
     if(viewRef.current?.tab===tab && viewRef.current.view!==focusedView) headingRef.current?.focus()
@@ -64,8 +52,9 @@ function Page({ctx, readSources, toggleSkill}) {
   const [notice,setNotice]=useState('')
   const [busy,setBusy]=useState(false)
   const [revision,setRevision]=useState(0)
-  const currentCatalog=catalog?.workspaceId===workspaceId && catalog.workspace===workspace && catalog.revision===revision ? catalog : null
-  const skills=currentCatalog?.skills??null
+  const currentCatalog=catalog?.workspaces===workspaces && catalog.revision===revision ? catalog : null
+  const groups=useMemo(()=>currentCatalog?skillGroups(workspaces,currentCatalog.results):[],[workspaces,currentCatalog])
+  const skills=groups.flatMap(g=>g.skills)
   const [mcpFailed,setMcpFailed]=useState(false)
   const manager=ctx.remote.mcpManager
   const mcpForm=ctx.configForms.get('mcp-manager')
@@ -95,12 +84,10 @@ function Page({ctx, readSources, toggleSkill}) {
   useEffect(()=>{
     if(tab!=='skills'||!readSources) return
     const abort=new AbortController()
-    void (async()=>{try {
-      const {skills}=unwrap(await readSources(workspaceId,abort.signal))
-      if(!abort.signal.aborted) setCatalog({workspaceId,workspace,revision,skills})
-    } catch { if(!abort.signal.aborted) setCatalog({workspaceId,workspace,revision,failed:true}) }})()
+    void loadSkillsOverview(workspaces,async(id,signal)=>unwrap(await readSources(id,signal)),abort.signal,
+      snapshot=>setCatalog({workspaces,revision,...snapshot}))
     return ()=>abort.abort()
-  },[tab,workspaceId,workspace,revision,readSources])
+  },[tab,workspaces,revision,readSources])
   const action=async(work)=>{setBusy(true);setNotice('');try{setNotice(await work())}catch{setNotice('宿主拒绝操作或连接已断开，请刷新后重试。')}finally{setBusy(false)}}
   const mutate=async(form,snapshot,ops,success)=>{
     if(snapshot.revision===undefined || !snapshot.writable) return '当前配置不可写。'
@@ -209,43 +196,54 @@ function Page({ctx, readSources, toggleSkill}) {
   const toggle=(s,next)=>{
     if(!next&&!window.confirm(`停用 ${s.name}？模型和 /技能名 都将无法调用；其他使用此文件的工作区也会受到影响。`)) return
     void action(async()=>{
-      const {status}=unwrap(await toggleSkill(workspaceId,s.name,s.version,next))
+      const {status}=unwrap(await toggleSkill(s.workspaceId,s.name,s.version,next))
       setRevision(r=>r+1)
       return ({saved:next?'已恢复停用前的调用方式。':'技能已停用。',stale:'技能文件已变化，列表已刷新。请核对后重试。',readonly:'当前技能不可写。',unsupported:'此技能的调用配置无法安全改写，文件未修改。'})[status]
     })
   }
   const skillSwitch=s=>s.version&&toggleSkill
-    ?h(Switch,{checked:skillEnabled(s),label:`启用技能：${s.name}`,disabled:busy,onChange:next=>toggle(s,next)})
+    ?h(Switch,{checked:skillEnabled(s),label:`启用技能：${s.name}（${s.label}）`,disabled:busy,onChange:next=>toggle(s,next)})
     :h(Tag,{tone:'quiet'},'只读')
-  const chosen=skillDetail?.workspaceId===workspaceId?skillDetail.name:null
-  const skill=(skills||[]).find(s=>s.name===chosen)
+  const chosen=skillDetail
+  const skill=skills.find(s=>s.key===chosen?.key)
+  const openSkill=s=>{setNotice('');setSkillDetail({key:s.key,name:s.name})}
+  const skillButton=s=>h(Button,{variant:'ghost',size:'sm',onClick:()=>openSkill(s),disabled:busy,
+    'aria-label':`${s.name}（${s.label}）`,style:{maxWidth:'100%',height:'auto',minHeight:28,whiteSpace:'normal',overflowWrap:'anywhere'}},s.name)
+  const skillRows=rows=>listBox(rows.map((s,i)=>rowItem(s.key,i,
+    h('div',{style:grow},skillButton(s),h('p',{style:muted},s.description)),
+    h('div',{style:toolbar},h(Tag,{tone:'quiet'},s.label),h(Tag,{tone:skillEnabled(s)?'info':'neutral'},skillMode(s)),skillSwitch(s)))))
+  const activeGroup=groups.find(g=>g.id===category)??groups[0]
+  const searching=!!search.skills.trim()
+  const results=searching?skills.filter(s=>matches(s.name,s.description,s.label)):[]
+  const pending=!!readSources&&(!currentCatalog||currentCatalog.pending>0)
+  const failures=[...(currentCatalog?.results.values()??[])].filter(value=>value===null).length
+  const showCount=(label,count)=>h('h4',{style:{...title,fontSize:14}},`${label}（${count}）`)
+  const skillSummary=h('section',{style:stack,'aria-label':'已安装技能概览'},
+    showCount('已安装',skills.length),h('ul',{style:{...surface,display:'grid',gridTemplateColumns:'repeat(auto-fit,minmax(min(100%,250px),1fr))',
+      listStyle:'none',margin:0,padding:8,gap:6}},...skills.slice(0,6).map(s=>h('li',{key:s.key,style:{padding:'2px 6px',minWidth:0,display:'grid',justifyItems:'start'}},
+      skillButton(s),h('span',{style:{...muted,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap',maxWidth:'100%'},title:s.description},`${s.label} · ${s.description}`)))))
   const skillsView=chosen?h('section',{style:{...stack,...surface,padding:16}},
-    h('div',null,back('返回 Skills 列表',()=>{setSkillDetail(null);setNotice('')})),
-    viewTitle(chosen),
-    !skill?empty(skills===null&&!currentCatalog?.failed?'正在读取技能…':'此技能当前不可用。'):h(React.Fragment,null,
-      h('div',{style:toolbar},h(Tag,{tone:'info'},sourceLabel(skill.source)),h(Tag,{tone:'neutral'},skillMode(skill)),skillSwitch(skill)),
+    h('div',null,back('返回 Skills 列表',()=>{setSkillDetail(null);setNotice('')})),viewTitle(chosen.name),
+    !skill?empty(pending?'正在读取技能…':'此技能当前不可用。'):h(React.Fragment,null,
+      h('div',{style:toolbar},h(Tag,{tone:'info'},skill.label),h(Tag,{tone:'neutral'},skillMode(skill)),skillSwitch(skill)),
       h('p',{style:{...muted,overflowWrap:'anywhere'}},skill.description),
       skill.path&&h(React.Fragment,null,h('p',{style:{...muted,overflowWrap:'anywhere'}},skill.path),
         h('div',null,button('定位技能文件',()=>action(async()=>{
           const v=unwrap(await ctx.remote.session.openWorkspacePath({path:skill.path,action:'reveal'}))
-          return v.opened===false?'此环境无法定位本地文件。':'已请求 DSH 定位文件。'
+          return v?.opened===false?'此环境无法定位本地文件。':'已请求 DSH 定位文件。'
         }),busy)))))
-    :h(React.Fragment,null,viewTitle('Skills'),
-      h('div',{style:toolbar},group('工作区',h('select',{style:field,'aria-label':'工作区',value:workspaceId,disabled:busy,onChange:e=>{setSelection(e.target.value);setSkillDetail(null);setNotice('')}},
-        h('option',{value:''},'全局与用户'),...workspaceState.items.map(w=>h('option',{key:w.workspaceId,value:w.workspaceId},w.title===w.path?w.title:`${w.title} · ${w.path}`))))),
-      workspace&&h('p',{style:{...muted,overflowWrap:'anywhere'}},workspace),
-      workspaceState.state==='error'&&empty('无法读取工作区列表。'),
-      toolbarView,
-      !readSources||currentCatalog?.failed?empty('无法读取技能目录，请刷新重试。'):skills===null?empty('正在读取技能…'):!skills.length?empty('此范围没有技能。')
-        :!(skills.some(s=>matches(s.name,s.description,sourceLabel(s.source))))?empty('没有匹配的技能。'):null,
-      ...sourceGroups.flatMap(([label])=>{
-        const filtered=(skills||[]).filter(s=>sourceLabel(s.source)===label&&matches(s.name,s.description,label))
-        return filtered.length?[h('section',{key:label,style:stack},h('h4',{style:{...title,fontSize:14}},label),
-          listBox(filtered.map((s,i)=>rowItem(s.name,i,
-            h('div',{style:grow},button(s.name,()=>{setNotice('');setSkillDetail({workspaceId,name:s.name})},busy,'ghost'),
-              h('p',{style:muted},s.description)),
-            h('div',{style:toolbar},h(Tag,{tone:skillEnabled(s)?'info':'neutral'},skillMode(s)),skillSwitch(s))))))]:[]
-      }))
+    :h(React.Fragment,null,viewTitle('Skills'),toolbarView,
+      (!readSources||(failures>0&&!skills.length&&!pending))?empty('无法读取技能目录，请刷新重试。')
+        : pending?empty(skills.length?'正在读取更多技能…':'正在读取技能…'):null,
+      (workspaceState.state==='error'||(failures>0&&skills.length>0))&&empty('有部分来源未能读取；已读取的技能仍可使用。'),
+      !pending&&readSources&&!failures&&!skills.length&&empty('没有已发现的技能。'),
+      searching?h(React.Fragment,null,showCount('搜索结果',results.length),results.length?skillRows(results):!pending&&empty('没有匹配的技能。'))
+        :skills.length?h(React.Fragment,null,skillSummary,
+          h('div',{style:toolbar,role:'group','aria-label':'技能来源'},...groups.map(g=>h(Button,{key:g.id,size:'sm',
+            variant:g===activeGroup?'primary':'ghost','aria-pressed':g===activeGroup,disabled:busy,
+            style:{maxWidth:'100%',height:'auto',minHeight:28,whiteSpace:'normal',overflowWrap:'anywhere'},
+            onClick:()=>{setCategory(g.id);setNotice('')}},g.label))),
+          h('section',{style:stack,'aria-label':`${activeGroup.label}技能`},skillRows(activeGroup.skills))):null)
   return h('section',{style:{display:'grid',gap:12,minWidth:0,maxWidth:720}},
     h('h2',{style:title},'MCP 与 Skills'),
     h('div',{style:{width:220,maxWidth:'100%'}},h(SegmentedTabs,{size:'sm',label:'MCP 与 Skills',items:[{value:'mcp',label:'MCP',id:key+'m',panelId:key+'mp'},{value:'skills',label:'Skills',id:key+'s',panelId:key+'sp'}],value:tab,
@@ -255,7 +253,7 @@ function Page({ctx, readSources, toggleSkill}) {
 }
 
 module.exports = {
-  inject:['slots','remote','configForms','sessions','workspaces','remote.mcpManager','remote.session'],
+  inject:['slots','remote','configForms','workspaces','remote.mcpManager','remote.session'],
   async apply(ctx) {
     const register=(scope,readSources,toggleSkill)=>scope.slots.inject('settings.section',()=>scope.slots.register({
       name:'settings.section',id:'dsh-mcp-skills',order:20,label:()=> 'MCP 与 Skills',inject:()=>({ctx,readSources,toggleSkill})
