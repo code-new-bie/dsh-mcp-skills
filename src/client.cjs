@@ -1,7 +1,7 @@
 const React = require('react')
 const { Button, Input, SegmentedTabs, Switch, Tag } = require('@deepseek-ai/dsh-client-ui-primitives')
 const { catalogNamespace, catalogRemote } = catalogWire
-const { importMcpJson, validMcpUrl } = mcpFormCode
+const { inspectMcpJson, materializeMcp, isServerName, isRefName, validMcpUrl } = mcpFormCode
 const { loadSkillsOverview, skillGroups } = skillOverviewCode
 const h = React.createElement
 const { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore } = React
@@ -24,7 +24,6 @@ const unwrap = result => { if(!result?.ok) throw new Error('DSH Remote request f
 const group = (title, children) => h('label',{style:{display:'grid',gap:4}},title,children)
 const button = (text, onClick, disabled=false, variant='outline') => h(Button,{onClick,disabled,variant,size:'sm'},text)
 const formSnapshot = form => useSyncExternalStore(form?.subscribe.bind(form) || noop, form?.getSnapshot.bind(form) || (()=>EMPTY))
-const valid = /^[A-Za-z0-9_-]{1,32}$/
 
 function Page({ctx, readSources, toggleSkill}) {
   const key=useId()
@@ -41,7 +40,10 @@ function Page({ctx, readSources, toggleSkill}) {
   const [skillDetail,setSkillDetail]=useState(null)
   const [edit,setEdit]=useState(null)
   const [originalEdit,setOriginalEdit]=useState(null)
-  const [paste,setPaste]=useState(null)
+  const [addMode,setAddMode]=useState('manual')
+  const [paste,setPaste]=useState('')
+  const [importRows,setImportRows]=useState(null)
+  const [importRevision,setImportRevision]=useState(undefined)
   const headingRef=useRef(null)
   const focusedView=tab==='mcp'?(edit?'editor':mcpDetail??'list'):skillDetail?.key??'list'
   const viewRef=useRef(null)
@@ -69,7 +71,7 @@ function Page({ctx, readSources, toggleSkill}) {
     : !mc.writable || mc.revision===undefined?'当前 DSH 配置为只读，无法添加服务器。':''
   const beginEdit=draft=>{
     setNotice(mcpConfigProblem)
-    if(!mcpConfigProblem){setEdit(draft);setOriginalEdit(draft);setPaste(null)}
+    if(!mcpConfigProblem){setEdit(draft);setOriginalEdit(draft);setAddMode('manual');setPaste('');setImportRows(null)}
   }
   useEffect(()=>{
     const abort=new AbortController()
@@ -98,18 +100,40 @@ function Page({ctx, readSources, toggleSkill}) {
     button('刷新',()=>{setNotice('');setRevision(revision+1)},busy),
     tab==='mcp' && button('添加服务器',()=>beginEdit({name:'',transport:'streamable-http',value:'',args:'',original:null,revision:mc.revision}),busy,'primary'))
   const rows = (servers || []).filter(s=>matches(s.name,s.status.state))
-  const importDraft=()=>{
+  const collides=name=>!!name&&((servers||[]).some(s=>s.name===name)||Object.hasOwn(config,name))
+  const changeRow=(index,apply)=>setImportRows(rows=>rows?.map(r=>r.index===index?apply(r):r))
+  const inspect=()=>{
     try {
-      const draft=importMcpJson(paste)
-      const name=draft.name || edit.name
-      if(name && ((servers||[]).some(s=>s.name===name)||Object.hasOwn(config,name))) {
-        setNotice('该服务器已存在。');return
-      }
-      setEdit({...edit,...draft,name});setPaste(null);setNotice('已识别 JSON，请核对后保存。新增默认停用。')
-    } catch(error){setNotice(error.message)}
+      setImportRows(inspectMcpJson(paste).map(r=>({...r,selected:!r.error&&!collides(r.name), needsName:!r.error&&!r.name,
+        bindings:Object.fromEntries((r.refs||[]).map(ref=>[ref.token,{name:ref.suggested,checked:false}]))})))
+      setImportRevision(mc.revision)
+      setNotice('请核对后导入。新增服务器一律停用。')
+    } catch(error){setImportRows(null);setNotice(error.message)}
   }
+  const importProblem=r=>r.error || (r.name&&(collides(r.name)||importRows.filter(other=>!other.error&&other.name===r.name).length>1)
+    ? '名称已存在或在本批中重复。' : r.name&&!isServerName(r.name)?'服务名称格式不正确。':'')
+  const readyRow=r=>isServerName(r.name)&&!importProblem(r)&&r.refs.every(ref=>r.bindings[ref.token]?.checked)
+  const selectedImports=(importRows??[]).filter(r=>r.selected)
+  const verifyCredential=(row,token)=>action(async()=>{
+    const name=row.bindings[token].name.trim()
+    if(!isRefName(name)) return '请输入有效的 DSH 凭据名称。'
+    const result=await ctx.remote.credentials?.describe([name])
+    const checked=!!(result?.ok&&Object.hasOwn(result.value,name)&&result.value[name]?.configured)
+    changeRow(row.index,r=>({...r,bindings:{...r.bindings,[token]:{name,checked}}}))
+    return checked?'凭据引用已验证。':'未找到该凭据或当前连接无法验证。请在 DSH 中保存后重试。'
+  })
+  const saveImport=()=>action(async()=>{
+    if(!selectedImports.length||selectedImports.some(r=>!readyRow(r))) return '请先完成所选项的校验。'
+    if(importRevision!==mc.revision) return 'MCP 配置已变化。请重新预览，再选择要导入的服务器。'
+    const ops=selectedImports.map(r=>({op:'set',path:['servers',r.name],
+      value:materializeMcp(r,Object.fromEntries(r.refs.map(ref=>[ref.token,r.bindings[ref.token].name])))}))
+    const success=`已导入 ${ops.length} 个服务器，均为停用。可在详情中测试连接。`
+    const result=await mutate(mcpForm,{...mc,revision:importRevision},ops,success)
+    if(result===success){setEdit(null);setOriginalEdit(null);setPaste('');setImportRows(null);setMcpDetail(null)}
+    return result
+  })
   const save=()=>action(async()=>{
-    if(!valid.test(edit.name)||!edit.value.trim()) return '请填写有效的服务器名和地址或命令。'
+    if(!isServerName(edit.name)||!edit.value.trim()) return '请填写有效的服务器名和地址或命令。'
     if(edit.transport==='streamable-http'&&!validMcpUrl(edit.value)) return '使用不含凭据的 HTTP(S) 地址。'
     const args=edit.importedArgs ?? (edit.args===''?[]:edit.args.split(/\r?\n/))
     if(edit.original===null && ((servers || []).some(s=>s.name===edit.name)||Object.hasOwn(config,edit.name))) return '该服务器已存在。'
@@ -121,33 +145,65 @@ function Page({ctx, readSources, toggleSkill}) {
       : [{op:'set',path:[...path,field],value:edit.value.trim()},...(field==='command'?[{op:'set',path:[...path,'args'],value:args}]:[])]
     const draft={...mc,revision:edit.revision}
     const result=await mutate(mcpForm,draft,ops,'已保存。')
-    if(result==='已保存。') {setEdit(null);setOriginalEdit(null);setPaste(null);setMcpDetail(null)}
+    if(result==='已保存。') {setEdit(null);setOriginalEdit(null);setPaste('');setImportRows(null);setMcpDetail(null)}
     return result
   })
   const viewTitle=text=>h('h3',{style:title,tabIndex:-1,ref:headingRef},text)
   const back=(label,onClick)=>button(label,onClick,busy,'ghost')
   const closeEditor=()=>{
-    if((edit!==originalEdit||paste?.trim())&&!window.confirm('放弃未保存的 MCP 配置？')) return
-    setEdit(null);setOriginalEdit(null);setPaste(null);setNotice('')
+    if((edit!==originalEdit||paste.trim())&&!window.confirm('放弃未保存的 MCP 配置？')) return
+    setEdit(null);setOriginalEdit(null);setPaste('');setImportRows(null);setNotice('')
   }
+  const importView=()=>h(React.Fragment,null,
+    group('MCP 配置 JSON',h('textarea',{style:{...field,width:'100%',boxSizing:'border-box'},rows:7,'aria-label':'MCP 配置 JSON',value:paste,
+      spellCheck:false,autoComplete:'off',disabled:busy,onChange:e=>{setPaste(e.target.value);setImportRows(null);setNotice('')}})),
+    h('div',null,button('预览配置',inspect,!paste.trim()||busy)),
+    importRows?.length>0&&h('section',{style:stack,'aria-label':'待导入服务器'},
+      ...importRows.map(r=>{
+        const problem=importProblem(r)
+        const displayName=r.name||`第 ${r.index+1} 项`
+        return h('section',{key:r.index,style:{...stack,...surface,padding:12}},
+          h('label',{style:toolbar},h('input',{type:'checkbox',checked:r.selected,disabled:busy||!!problem,
+            'aria-label':`导入：${displayName}`,onChange:e=>changeRow(r.index,row=>({...row,selected:e.target.checked}))}),
+            h('strong',{style:{overflowWrap:'anywhere'}},displayName),
+            r.entry&&h(Tag,{tone:'quiet'},r.entry.transport==='stdio'?'本地 stdio':'HTTP')),
+          r.selected&&r.needsName&&group('服务名称',h(Input,{value:r.name,'aria-label':'服务名称',disabled:busy,
+            onChange:e=>changeRow(r.index,row=>({...row,name:e.target.value.trim()}))})),
+          problem?empty(problem):h(React.Fragment,null,
+            empty(r.entry.transport==='stdio'?`命令：${r.entry.command.split(/[\\/]/).at(-1)} · ${r.entry.args.length} 个参数`:`地址：${new URL(r.entry.url).origin}`),
+
+            r.selected&&r.refs.length>0&&h('div',{style:stack},...r.refs.map(ref=>{
+              const value=r.bindings[ref.token]
+              return h('div',{key:ref.token,style:stack},
+                group(`凭据引用：${ref.token}`,h(Input,{value:value.name,'aria-label':`凭据引用：${ref.token}`,disabled:busy,autoComplete:'off',
+                  placeholder:'已有 DSH 凭据名称（不是密钥）',
+                  onChange:e=>changeRow(r.index,row=>({...row,bindings:{...row.bindings,[ref.token]:{name:e.target.value,checked:false}}}))})),
+                h('div',{style:toolbar},button(`检查凭据：${ref.token}`,()=>verifyCredential(r,ref.token),busy||!isRefName(value.name.trim())),
+                  value.checked&&h(Tag,{tone:'info'},'已验证')))
+            }))))
+      })),
+    empty(notice||'粘贴配置不会运行服务器。不要粘贴明文密钥。'),
+    h('div',{style:toolbar},button('取消',closeEditor,busy),button('导入所选服务',saveImport,
+      busy||!!mcpConfigProblem||!selectedImports.length||selectedImports.some(r=>!readyRow(r)),'primary')))
   const editor=edit && h('section',{style:{...stack,...surface,padding:16},'aria-label':edit.original===null?'添加 MCP 服务器':`编辑 ${edit.name}`},
     h('div',null,back(edit.original===null?'返回 MCP 列表':'返回服务器详情',closeEditor)),
     viewTitle(edit.original===null?'添加 MCP 服务器':`编辑 ${edit.name}`),
-    h('div',{style:{display:'grid',gap:12}},
-      group('名称',h(Input,{value:edit.name,disabled:edit.original!==null,onChange:e=>setEdit({...edit,name:e.target.value})})),
-      edit.original===null && h('div',{style:{display:'grid',gap:6}},
-        h('div',{style:toolbar},button(paste===null?'从 JSON 识别':'收起 JSON',()=>setPaste(paste===null?'':null),busy)),
-        paste!==null && group('MCP 配置 JSON',h('textarea',{style:field,rows:4,value:paste,onChange:e=>setPaste(e.target.value)})),
-        paste!==null && h('div',null,button('识别并填入',importDraft,!paste.trim()||busy))),
-      h('fieldset',{style:{...toolbar,border:0,padding:0,margin:0},disabled:edit.original!==null||busy},h('legend',null,'传输方式'),
-        ...[['stdio','本地 stdio'],['streamable-http','HTTP']].map(([value,label])=>h('label',{key:value},h('input',{
-          type:'radio',name:key+'-transport',value,checked:edit.transport===value,
-          onChange:()=>setEdit({...edit,transport:value,value:'',args:'',importedArgs:undefined})
-        }),label))),
-      group(edit.transport==='stdio'?'启动命令':'HTTP 地址',h(Input,{value:edit.value,onChange:e=>setEdit({...edit,value:e.target.value})})),
-      edit.transport==='stdio'&&group('参数（每行一个）',h('textarea',{style:field,value:edit.args,onChange:e=>setEdit({...edit,args:e.target.value,importedArgs:undefined}),rows:4})),
-      empty(notice || '新增服务器默认停用；凭据及高级参数由 DSH 管理。')),
-    h('div',{style:toolbar},button('取消',closeEditor,busy),button('保存',save,busy||!!mcpConfigProblem,'primary')))
+    edit.original===null&&h('div',{style:{width:270,maxWidth:'100%'}},h(SegmentedTabs,{size:'sm',label:'添加方式',value:addMode,
+      items:[{value:'manual',label:'手动填写',id:key+'manual',panelId:key+'manual-panel'},{value:'json',label:'JSON 导入',id:key+'json',panelId:key+'json-panel'}],
+      onChange:value=>{if(!busy){setAddMode(value);setNotice('')}}})),
+    h('div',{id:key+addMode+'-panel',role:edit.original===null?'tabpanel':undefined,
+      'aria-labelledby':edit.original===null?key+addMode:undefined,style:stack},
+      edit.original===null&&addMode==='json'?importView():h(React.Fragment,null,
+        group('名称',h(Input,{value:edit.name,disabled:edit.original!==null,onChange:e=>setEdit({...edit,name:e.target.value})})),
+        h('fieldset',{style:{...toolbar,border:0,padding:0,margin:0},disabled:edit.original!==null||busy},h('legend',null,'传输方式'),
+          ...[['stdio','本地 stdio'],['streamable-http','HTTP']].map(([value,label])=>h('label',{key:value},h('input',{
+            type:'radio',name:key+'-transport',value,checked:edit.transport===value,
+            onChange:()=>setEdit({...edit,transport:value,value:'',args:'',importedArgs:undefined})
+          }),label))),
+        group(edit.transport==='stdio'?'启动命令':'HTTP 地址',h(Input,{value:edit.value,onChange:e=>setEdit({...edit,value:e.target.value})})),
+        edit.transport==='stdio'&&group('参数（每行一个）',h('textarea',{style:field,value:edit.args,onChange:e=>setEdit({...edit,args:e.target.value,importedArgs:undefined}),rows:4})),
+        empty(notice || '新增服务器默认停用；凭据可通过 JSON 导入绑定。'),
+        h('div',{style:toolbar},button('取消',closeEditor,busy),button('保存',save,busy||!!mcpConfigProblem,'primary')))))
   const configOf=name=>Object.hasOwn(config,name)?config[name]:null
   const isEditable=c=>!!c && mc.writable
   const modeOf=name=>autoOnDemand.includes(name)?'auto':onDemand.includes(name)?'manual':'always'
@@ -253,7 +309,7 @@ function Page({ctx, readSources, toggleSkill}) {
 }
 
 module.exports = {
-  inject:['slots','remote','configForms','workspaces','remote.mcpManager','remote.session'],
+  inject:['slots','remote','configForms','workspaces','remote.mcpManager','remote.session','remote.credentials'],
   async apply(ctx) {
     const register=(scope,readSources,toggleSkill)=>scope.slots.inject('settings.section',()=>scope.slots.register({
       name:'settings.section',id:'dsh-mcp-skills',order:20,label:()=> 'MCP 与 Skills',inject:()=>({ctx,readSources,toggleSkill})

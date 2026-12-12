@@ -1,17 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { importMcpJson } from '../src/mcp-form.cjs'
 import { editSkillFlags, isManagedDisabled } from '../src/skill-toggle.js'
 import { exposedNames } from '../src/policy.js'
-
-test('recognizes one MCP server and preserves argv, including empty arguments',()=>{
-  assert.deepEqual(importMcpJson(JSON.stringify({mcpServers:{one:{command:'C:/Program Files/mcp.exe',args:['a b',''],enabled:true}}})),
-    {name:'one',transport:'stdio',value:'C:/Program Files/mcp.exe',args:'a b\n',importedArgs:['a b','']})
-  assert.equal(importMcpJson('{"servers":{"http-one":{"type":"http","url":"https://example.test/mcp"}}}').transport,'streamable-http')
-  for(const input of ['{','{"mcpServers":{"a":{"url":"http://a"},"b":{"url":"http://b"}}}','{"command":"node","env":{"KEY":"demo"}}','{"url":"https://a:b@example.test/mcp"}','{"command":"node","args":[9]}','{"url":"https://example.test","type":"sse"}']) {
-    assert.throws(()=>importMcpJson(input))
-  }
-})
 
 test('disable and enable preserves existing invocation policy and byte-for-byte body',()=>{
   for(const source of [
