@@ -1,4 +1,4 @@
-# DSH MCP 与 Skills 管理插件 · PRD v0.2
+# DSH MCP 与 Skills 管理插件 · PRD v0.3
 
 状态：评审稿  
 首个验收环境：Windows DSH Desktop 0.2.2-rc.5
@@ -7,7 +7,7 @@
 
 DSH 已能运行 MCP、发现 Skills，但在目标版本里，两类资源缺少统一的图形管理入口。用户要在配置文件、技能目录和会话之间来回切换，也不容易判断当前工作区实际能使用什么。
 
-**目标：**在 DSH「插件」区提供一个「MCP 与 Skills」入口，顶部切换两类资源。借鉴 Codex 的页面组织方式，组件、主题、文案和操作反馈沿用 DSH。作为独立插件交付，不修改 DSH 宿主。
+**目标：**在 DSH「设置」提供独立的一个「MCP 与 Skills」入口，顶部切换两类资源。借鉴 Codex 的页面组织方式，组件、主题、文案和操作反馈沿用 DSH。作为独立插件交付，不修改 DSH 宿主。
 
 ## 2. 页面与交互
 
@@ -18,7 +18,7 @@ DSH 已能运行 MCP、发现 Skills，但在目标版本里，两类资源缺�
 
 ### 页面草图
 
-以下是交互线框，便于评审入口、信息层级和主要操作。颜色与控件外观仅示意，开发时以 DSH 原生组件为准。
+以下为早期交互线框，保留以说明信息层级。现行入口以「设置 → MCP 与 Skills」为准；原来的插件页入口不再使用。
 
 ![DSH MCP 与 Skills 页面草图：MCP 服务列表、Skills 工作区列表、MCP 编辑与测试](assets/mcp-skills-wireframes.svg)
 
@@ -26,7 +26,7 @@ DSH 已能运行 MCP、发现 Skills，但在目标版本里，两类资源缺�
 
 1. **MCP 列表：**顶部显示当前 Profile，列表区分启用状态与连接结果；插件注册项标为只读。
 2. **Skills 列表：**顶部显示当前工作区，按来源筛选；本地技能可打开文件，内置技能只查看。
-3. **MCP 编辑：**在当前标签内进入详情，使用面包屑返回。切换传输方式会显示相应字段；测试与保存是两个动作，有未保存修改时禁用测试。
+3. **MCP 编辑：**使用 DSH 原生弹窗新增或编辑，关闭后返回原列表。切换传输方式会显示相应字段；测试与保存是两个动作，有未保存修改时禁用测试。
 
 ## 2.1 懒加载（首版主要目标）
 
@@ -72,7 +72,7 @@ MCP 要先验证 rc.5 是否存在可用的会话级工具暴露接口。若做�
 
 | 编号 | 场景 | 通过条件 |
 | --- | --- | --- |
-| A1 | Windows 安装、打开与切换 | 无需修改宿主；插件入口可见，双标签可通过鼠标和键盘切换，搜索状态在往返后保留。 |
+| A1 | Windows 安装、打开与切换 | 无需修改宿主；设置页入口可见，双标签可通过鼠标和键盘切换，搜索状态在往返后保留。 |
 | A2 | MCP 联调 | 在测试 Profile 中分别配置一个本地服务和一个 HTTP 服务；测试给出工具数量或可定位的错误；启用后会话可调用，停用后新会话不再暴露该服务工具。 |
 | A3 | MCP 配置安全 | 编辑一个服务不影响另一个；重启后配置仍在。模拟保存冲突、失败或缺少凭据时，不覆盖已有配置，不在反馈中泄露秘密。 |
 | A4 | Skills 作用域 | 两个测试工作区分别有不同的项目技能，并共享一个用户技能；切换后列表正确，能打开可写文件，插件技能不能编辑。已有同名文件不会被新建操作覆盖。 |
@@ -84,4 +84,4 @@ MCP 要先验证 rc.5 是否存在可用的会话级工具暴露接口。若做�
 2. 完成 MCP 管理闭环，再接入 Skills 列表、打开及新建。接口未验证的写能力保持只读，不绕过宿主。
 3. 交付 Windows 候选包，跑完 A1–A6 后再定首发兼容范围；不把 CI 构建通过当作桌面验收。
 
-参考：[DSH rc.5 插件页面扩展](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/client/ui-plugin-manager/README.md#configuration-slots) · [MCP 管理器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-manager/README.md) · [Skills 发现规则](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/skills.md) · [新版连接器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/packages/experimental/client-ui-connectors/README.zh.md)
+参考：[DSH rc.5 原生设置扩展](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/client/ui-settings/README.md#filling-the-settings-slots) · [MCP 管理器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-manager/README.md) · [Skills 发现规则](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/skills.md) · [新版连接器](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/packages/experimental/client-ui-connectors/README.zh.md)

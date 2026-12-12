@@ -1,7 +1,7 @@
-# DSH MCP 与 Skills 管理插件 · 技术设计 v0.1
+# DSH MCP 与 Skills 管理插件 · 技术设计 v0.2
 
-**状态：**评审稿，未实施。  
-**依据：**[PRD v0.2](PRD.md) · [页面草图](assets/mcp-skills-wireframes.svg)。  
+**状态：**rc.2 候选；以验收记录标明已验证范围。
+**依据：**[PRD v0.3](PRD.md) · [页面草图](assets/mcp-skills-wireframes.svg)。
 **首验环境：**Windows DSH Desktop 0.2.2-rc.5、标准 Agent 预设。
 
 ## 1. 设计结论
@@ -12,14 +12,14 @@
 | --- | --- | --- |
 | MCP | 宿主管理器管理全局服务器；MCP 工具以 `mcp__<server>__<tool>` 注册。工具注册表提供 Agent 作用域的 `ctx.tools.restrict()`，但它只过滤全局工具，无法隐藏作用域本地注册。 | 标准预设能否在首个请求前稳定挂上限制；服务重连或工具列表变化是否会漏出新定义；两条会话是否真正隔离。 |
 | Skills | 宿主目录向模型暴露可调用技能的名称和描述，不发送正文。宿主区分模型调用和用户调用。 | 仅手动技能在目标 Desktop 仍能通过原生入口选择；修改本地 frontmatter 后目录正确刷新。 |
-| 页面 | 「插件」支持 `plugins.tab` 和 Bundle 自有配置页，不需要把本插件冒充成官方内置项。 | 标签和会话内动作能否分别挂载在目标 Desktop 的公开扩展点。 |
+| 页面 | 用 `settings.section` 注册独立的设置项，不占「插件」安装页的标签。 | 标签和会话内动作能否分别挂载在目标 Desktop 的公开扩展点。 |
 
 ## 2. 模块边界与状态
 
-- **界面层：**「插件 → MCP 与 Skills」，顶部两标签。复用 DSH 控件、主题与错误反馈。管理表单走宿主原生配置和凭据接口，不直改整份 YAML。
+- **界面层：**「设置 → MCP 与 Skills」，仅一层顶部标签。MCP 编辑用原生 Modal，保留后台列表。复用 DSH 控件、主题与错误反馈。管理表单走宿主原生配置和凭据接口，不直改整份 YAML。
 - **MCP 适配层：**用宿主 MCP Remote 观察实际连接状态，测试和重连仍走宿主。工具可见性由宿主侧策略控制，前端不直接取得执行权限。
 - **会话策略层：**Profile 只记录显式标记为「按需」的服务器，不改现有服务器的默认行为；会话授权仅保存在宿主运行时，键为会话 ID 加当前 Agent 身份。重启、分支、新会话及子代理默认不继承，避免意外扩大可见范围。首版不做常驻授权。
-- **Skills 适配层：**读取宿主为当前工作区解析出的生效目录。用户可写文件由宿主原生编辑器打开；切换「仅手动」只更新对应允许写入的 frontmatter 项，保留正文和其他字段。插件与内置来源只读，未确认写权限时不提供编辑动作。
+- **Skills 适配层：**复用原生会话选择状态和 `skills/list`，默认当前普通会话，可切换。分别显示加载、空列表、搜索无结果和读取失败。候选版提供文件定位，不写入 frontmatter。
 
 ## 3. MCP 按需加载链路
 
@@ -64,4 +64,4 @@
 - [rc.5 MCP Manager](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-manager/README.md)
 - [rc.5 MCP 工具定义的注入](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/mcp/mcp-client/README.md)
 - [rc.5 Skills 目录与调用策略](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/docs/subsystems/skills.md)
-- [rc.5 插件页扩展点](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/client/ui-plugin-manager/README.md)
+- [rc.5 设置页扩展点](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.2-rc.5/packages/client/ui-settings/README.md#filling-the-settings-slots)
