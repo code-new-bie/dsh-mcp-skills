@@ -18,24 +18,26 @@ class SkillSources extends TypertRemoteService {
     }
   }
 
-  async read(sessionId,signal) {
+  async read(workspaceId,signal) {
     signal.throwIfAborted()
-    const ctx=this.ctx
-    const live=ctx.agents.get(sessionId)
-    const presets=ctx.get('agentPresets')
-    let cwd,preset
-    {
-      using observation=await ctx.sessionQuery.observeSession(sessionId)
-      if(!observation.projections) throw new Error('Skill catalog requires session projections')
-      const values=observation.projections.values
-      cwd=values.workingDirectory??observation.header.cwd??ctx.workingDirectory.defaultDirectory
-      preset=values.agentPreset??undefined
-    }
-    const registry=(live && presets?.serviceFor(live,'skills'))??ctx.get('skills')
+    const registry=this.ctx.get('skills')
     if(!registry) throw new Error('Skill registry unavailable')
-    if(live) cwd=await ctx.workingDirectory.ensure(live,signal)
-    await using lease=live || !presets?undefined:await presets.acquireScope(preset).catch(()=>undefined)
-    return {cwd,items:await registry.list({cwd,scope:live??lease?.key,signal})}
+    let cwd
+    if(workspaceId!=='') {
+      const workspace=this.ctx.get('workspaceRegistry')?.get(workspaceId)
+      const fs=this.ctx.get('fs')
+      if(!workspace||!fs||!isAbsolute(workspace.path)) throw new Error('Workspace unavailable')
+      const directory=await fs.resolve(workspace.path,{signal})
+      const canonical=fs.processPath(directory)
+      if(relative(workspace.path,canonical)!=='' || (await fs.stat(directory,signal))?.type!=='directory') {
+        throw new Error('Workspace directory unavailable')
+      }
+      cwd=workspace.path
+    }
+    // Web/Desktop mount filesystem skills in their preset, not in the host layer.
+    // A scope lease uses the configured default without creating a chat/Agent.
+    await using lease=await this.ctx.get('agentPresets')?.acquireScope()
+    return {cwd:cwd??'',items:await registry.list({cwd,scope:lease?.key,signal})}
   }
 
   async editable(skill, cwd, signal) {
@@ -55,9 +57,9 @@ class SkillSources extends TypertRemoteService {
     return {fs,target,info,version}
   }
 
-  async list(sessionId,signal) {
-    this.owner('list')
-    const {cwd,items}=await this.read(sessionId,signal)
+  async listWorkspace(workspaceId,signal) {
+    this.owner('listWorkspace')
+    const {cwd,items}=await this.read(workspaceId,signal)
     const skills=[]
     for(const s of items) {
       signal.throwIfAborted()
@@ -72,9 +74,9 @@ class SkillSources extends TypertRemoteService {
     return {cwd,skills}
   }
 
-  async toggle(sessionId,name,version,enabled,signal) {
-    this.owner('toggle')
-    const {cwd,items}=await this.read(sessionId,signal)
+  async toggleWorkspace(workspaceId,name,version,enabled,signal) {
+    this.owner('toggleWorkspace')
+    const {cwd,items}=await this.read(workspaceId,signal)
     const skill=items.find(s=>s.name===name)
     try {
       const file=await this.editable(skill,cwd,signal)
@@ -96,7 +98,7 @@ class SkillSources extends TypertRemoteService {
 }
 
 export function installSkillSources(ctx) {
-  ctx.inject(['typert','sessionQuery','workingDirectory'],scope=>{
+  ctx.inject(['typert','workspaceRegistry','skills'],scope=>{
     new SkillSources(scope)
     return scope.typert.register({package:catalogRemote.package,face:'host',schemas:[],
       model:{services:[],events:[],objects:[]},invocations:catalogRemote.descriptors})

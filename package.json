@@ -1,6 +1,6 @@
 {
   "name": "dsh-mcp-skills",
-  "version": "0.1.0-rc.4",
+  "version": "0.1.0-rc.5",
   "description": "Native DeepSeek Harness MCP and Skills management with session-local MCP exposure",
   "type": "module",
   "engines": {
