@@ -1,6 +1,6 @@
-# DSH MCP 与 Skills 管理插件 · PRD v0.6
+# DSH MCP 与 Skills 管理插件 · PRD v0.7
 
-状态：rc.6 Skills 交互对齐；以前版本的未交付项仍待补齐
+状态：rc.7 MCP JSON 导入；以前版本的未交付项仍待补齐
 首个验收环境：Windows DSH Desktop 0.2.2-rc.5
 
 ## 1. 要解决的问题
@@ -87,7 +87,7 @@ MCP 要先验证 rc.5 是否存在可用的会话级工具暴露接口。若做�
 
 参考：[Codex 桌面 MCP 配置流程](https://learn.chatgpt.com/docs/extend/mcp?surface=cli#configure-in-the-chatgpt-desktop-app) · [Skills 浏览与作用域](https://learn.chatgpt.com/docs/build-skills)。
 
-## rc.6 专项范围：Skills 不再先选工作区
+## rc.6 专项范围（历史）：Skills 不再先选工作区
 
 - 打开 Skills 直接看到搜索和「已安装」概览，不出现工作区或会话选择器。概览最多展示 6 项，并显示当前已发现的总数；点条目进入详情。这里的「已安装」指 DSH 已发现的本地、内置或其他已注册技能，停用不等于卸载。
 - 概览下按「用户」「内置」「项目名」切换来源；宿主返回自定义或运行时来源时保留「其他来源」。每个项目独立成标签，只有发现项目技能才出现，以 DSH 已登记的工作区为边界。搜索按名称、描述及来源查全部已发现条目，不用先知道技能来自哪个项目。
@@ -96,6 +96,14 @@ MCP 要先验证 rc.5 是否存在可用的会话级工具暴露接口。若做�
 - 验收：无会话进入列表；两项目存在同名技能时，同一次搜索能区分两条，在项目 A 停用不改项目 B；没有技能的已登记项目不展示空标签。从 rc.5 在线升级保留 MCP 策略。
 
 参考：[Codex Skills 实拍，第 49 页](https://downloads.flaviocopes.com/books/codex-handbook.pdf#page=49) · [Codex 技能作用域](https://learn.chatgpt.com/docs/build-skills#where-codex-loads-local-skills) · [rc.6 两态线框](assets/rc6-skills-wireframe.svg)。
+
+## rc.7 专项范围：独立 JSON 导入与凭据绑定
+
+- 添加服务器有「手动填写」「JSON 导入」两个模式。选 JSON 就隐藏手动表单：名称、类型和连接字段取自 JSON，无需再输入一次。没有名称的裸片段可用只在预览出现的命名框补名称。已有服务的基本编辑流程不变。
+- 自动识别 `mcpServers`、`servers`、裸的服务名对象及单条配置。支持一个或多个服务；名称冲突、无效字段或不支持的传输精确定位到那一条，不覆盖也不静默丢字段。VS Code 的简单提示型 `inputs` 可以用来声明引用，不运行命令型输入。
+- 本地服务支持 `command / args / cwd / env`，HTTP 支持 `url / headers`；按需从 `command` 或 `url` 推断传输。凭据占位可绑定宿主已有的凭据引用；输入是引用名称，不是密钥。仅保留少量明确非密钥的普通字面设置，不接收明文鉴权值。HTTP 请求头凭据仅允许 HTTPS 或本机回环。
+- 粘贴、解析、预览均不写配置、不启动、不联网探测服务器；只在主动检查凭据时向宿主查询已配置状态。勾选可导入项并确认，一次提交；新增默认停用，即使输入 `enabled: true`。保存后可按原流程单独测试。旧服务、策略和 Skills 无变化。
+- 不做 TOML、OAuth 登录、旧版 SSE，也不执行配置里的输入命令或猜测第三方客户端变量。验收覆盖主流格式、单／多服务、部分无效、同名、未绑定凭据、无明文持久化、旧版升级与真实测试连接。
 
 ## 5. 兼容性与版本边界
 
