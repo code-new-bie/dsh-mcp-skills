@@ -1,6 +1,7 @@
 import z from '@deepseek-ai/schemastery'
 import { CommandDefinitionId } from '@deepseek-ai/dsh-commands/brand'
 import { createPolicy, isServerName } from './policy.js'
+import { installSkillSources } from './catalog.js'
 
 export const name = 'dsh-mcp-skills'
 export const inject = ['tools', 'commands', 'agents']
@@ -9,6 +10,7 @@ export const Config = z.object({
 })
 
 export function apply(ctx, config) {
+  installSkillSources(ctx)
   const configured = () => [...new Set(config.onDemand.get().filter(isServerName))]
   const policy = createPolicy(() => ctx.tools.definitions().map(tool => tool.name), configured)
   ctx.effect(() => () => policy.dispose())

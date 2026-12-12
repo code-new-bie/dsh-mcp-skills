@@ -1,6 +1,6 @@
 {
   "name": "dsh-mcp-skills",
-  "version": "0.1.0-rc.2",
+  "version": "0.1.0-rc.3",
   "description": "Native DeepSeek Harness MCP and Skills management with session-local MCP exposure",
   "type": "module",
   "engines": {
@@ -21,6 +21,8 @@
   "files": [
     "src/index.js",
     "src/policy.js",
+    "src/catalog.js",
+    "src/catalog-wire.cjs",
     "lib/client.js",
     "cordis.patch.yml",
     "README.md",
@@ -46,6 +48,7 @@
   "peerDependencies": {
     "@deepseek-ai/dsh-client-ui-settings-general": "0.2.2-rc.5",
     "@deepseek-ai/dsh-client-ui-primitives": "0.2.2-rc.5",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
     "@deepseek-ai/dsh-commands": "0.2.2-rc.5",
     "@deepseek-ai/schemastery": "^3.18.0",
     "react": "^18.2.0"
