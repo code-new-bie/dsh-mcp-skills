@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="940" height="590" viewBox="0 0 940 590" role="img" aria-labelledby="title"><title id="title">DSH 设置：MCP 与 Skills rc.5 交互线框</title><style>text{font-family:system-ui,sans-serif;font-size:15px;fill:#25262a}.title{font-size:19px;font-weight:bold}.muted{fill:#585d66}.line{stroke:#d4d7df}</style><rect width="940" height="590" rx="18" fill="#f4f5f8"/>
+<rect x="24" y="24" width="435" height="250" rx="12" fill="white" stroke="#d4d7df"/>
+<text x="44" y="55" class="title">① MCP 列表</text>
+<text x="44" y="87" class="muted">[ MCP ]   Skills</text>
+<path d="M44 98h395" class="line"/>
+<text x="44" y="119" class="">搜索服务器</text>
+<text x="316" y="119" class="muted">＋ 添加服务器</text>
+<path d="M44 138h395" class="line"/>
+<text x="44" y="159" class="">Context7   已连接</text>
+<text x="316" y="159" class="muted">启用  ●</text>
+<path d="M44 178h395" class="line"/>
+<text x="44" y="199" class="">自动按需   ·   HTTP</text>
+<text x="316" y="199" class="muted">点击看详情 ＞</text>
+<path d="M44 218h395" class="line"/>
+<text x="44" y="239" class="">local-docs   已停用</text>
+<text x="316" y="239" class="muted">启用  ○</text>
+<rect x="481" y="24" width="435" height="250" rx="12" fill="white" stroke="#d4d7df"/>
+<text x="501" y="55" class="title">② MCP 新增／编辑</text>
+<text x="501" y="87" class="muted">[ MCP ]   Skills</text>
+<path d="M501 98h395" class="line"/>
+<text x="501" y="119" class="">‹ 返回服务器</text>
+<text x="773" y="119" class="muted">从 JSON 识别</text>
+<path d="M501 138h395" class="line"/>
+<text x="501" y="159" class="">名称：Context7</text>
+<text x="773" y="159" class="muted"></text>
+<path d="M501 178h395" class="line"/>
+<text x="501" y="199" class="">○ 本地 stdio    ● HTTP</text>
+<text x="773" y="199" class="muted"></text>
+<path d="M501 218h395" class="line"/>
+<text x="501" y="239" class="">HTTP 地址：…</text>
+<text x="773" y="239" class="muted">取消    保存</text>
+<rect x="24" y="300" width="435" height="250" rx="12" fill="white" stroke="#d4d7df"/>
+<text x="44" y="331" class="title">③ Skills 列表</text>
+<text x="44" y="363" class="muted">MCP   [ Skills ]</text>
+<path d="M44 374h395" class="line"/>
+<text x="44" y="395" class="">全局与用户   ▾</text>
+<text x="316" y="395" class="muted">搜索技能</text>
+<path d="M44 414h395" class="line"/>
+<text x="44" y="435" class="">全局 / 内置</text>
+<text x="316" y="435" class="muted">只读</text>
+<path d="M44 454h395" class="line"/>
+<text x="44" y="475" class="">用户   review-checklist</text>
+<text x="316" y="475" class="muted">启用  ●</text>
+<path d="M44 494h395" class="line"/>
+<text x="44" y="515" class="">选择工作区后展示项目技能</text>
+<text x="316" y="515" class="muted">点击看详情 ＞</text>
+<rect x="481" y="300" width="435" height="250" rx="12" fill="white" stroke="#d4d7df"/>
+<text x="501" y="331" class="title">④ 技能详情</text>
+<text x="501" y="363" class="muted">MCP   [ Skills ]</text>
+<path d="M501 374h395" class="line"/>
+<text x="501" y="395" class="">‹ 返回技能</text>
+<text x="773" y="395" class="muted">定位技能文件</text>
+<path d="M501 414h395" class="line"/>
+<text x="501" y="435" class="">review-checklist</text>
+<text x="773" y="435" class="muted">用户技能</text>
+<path d="M501 454h395" class="line"/>
+<text x="501" y="475" class="">用于在提交前检查变更</text>
+<text x="773" y="475" class="muted">模型可发现</text>
+<path d="M501 494h395" class="line"/>
+<text x="501" y="515" class="">文件：…/SKILL.md</text>
+<text x="773" y="515" class="muted">启用  ●</text>
+</svg>
