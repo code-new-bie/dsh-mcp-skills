@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="960" height="410" viewBox="0 0 960 410" role="img" aria-label="MCP 手动添加与 JSON 导入两种独立模式">
+<style>text{font:16px system-ui,sans-serif;fill:#24262a}.h{font-size:21px;font-weight:bold}.m{fill:#555d6d}path{stroke:#d8dce1}</style><rect width="960" height="410" rx="16" fill="#f4f5f9"/>
+<rect x="20" y="20" width="450" height="365" rx="12" fill="white"/><rect x="490" y="20" width="450" height="365" rx="12" fill="white"/>
+<text class="h" x="39" y="57">添加 MCP 服务器</text><text x="39" y="96">［ 手动填写 ］   JSON 导入</text>
+<path d="M39 119h410"/><text x="39" y="151">名称</text><text x="39" y="193">传输方式　○ 本地 stdio　● HTTP</text><text x="39" y="235">HTTP 地址</text><path d="M39 269h410"/><text class="m" x="39" y="308">新增默认停用</text><text x="335" y="351">取消　保存</text>
+<text class="h" x="509" y="57">添加 MCP 服务器</text><text x="509" y="96">手动填写　［ JSON 导入 ］</text>
+<path d="M509 119h410"/><text x="509" y="151">粘贴一个或多个服务器的 JSON</text><text x="509" y="195">预览配置</text><path d="M509 214h410"/>
+<text x="509" y="243">☑ local-tools　stdio　未绑定凭据</text><text x="509" y="280">☑ remote-tools　HTTP　凭据已验证</text>
+<text class="m" x="509" y="315">不显示或重复填写手动表单</text><text x="747" y="351">取消　导入所选服务</text>
+</svg>
